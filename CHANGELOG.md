@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Hyvä support: detected automatically, CSP-safe (Alpine CSP, one registered inline script), proxy and direct modes, keyboard and "see all results" parity with Luma; the stock Hyvä search form (and theme overrides of it) renders only when the widget is off.
+- Registers the module for Tailwind builds of custom Hyvä themes (`hyva:config:generate`).
+- Accepts `dmlab/module-typesense-indexer` 0.3.
+
 ## 0.2.1
 
 - Supports Magento 2.4.7+ and PHP 8.2–8.5.

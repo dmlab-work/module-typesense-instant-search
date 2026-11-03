@@ -51,6 +51,7 @@ class ResultMapperTest extends TestCase
     /** @var TaxPriceCalculator&MockObject */
     private $taxPriceCalculator;
 
+    /** @var ResultMapper */
     private ResultMapper $mapper;
 
     protected function setUp(): void
@@ -127,7 +128,10 @@ class ResultMapperTest extends TestCase
         self::assertSame('Running Shoe', $items[0]['title']);
         self::assertSame('SHOE-1', $items[0]['sku']);
         self::assertSame('$1,499.00', $items[0]['price']);
-        self::assertSame('https://magento.loc/media/catalog/product/cache/product_thumbnail_image/r/u/running.jpg', $items[0]['image']);
+        self::assertSame(
+            'https://magento.loc/media/catalog/product/cache/product_thumbnail_image/r/u/running.jpg',
+            $items[0]['image']
+        );
         self::assertSame('https://magento.loc/running-shoe.html', $items[0]['url']);
     }
 

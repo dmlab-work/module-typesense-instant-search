@@ -17,6 +17,7 @@ class AvailabilityTest extends TestCase
     /** @var CacheInterface&MockObject */
     private $cache;
 
+    /** @var Availability */
     private Availability $availability;
 
     protected function setUp(): void

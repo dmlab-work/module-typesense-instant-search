@@ -34,6 +34,7 @@ class ProxyClientProviderTest extends TestCase
     /** @var ConnectionSettingsInterface&MockObject */
     private $settings;
 
+    /** @var ProxyClientProvider */
     private ProxyClientProvider $provider;
 
     protected function setUp(): void

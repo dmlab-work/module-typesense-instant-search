@@ -1,0 +1,617 @@
+<?php
+/**
+ * Copyright © DMLab. All rights reserved.
+ * Licensed under the Open Software License version 3.0 (OSL-3.0). See LICENSE.
+ *
+ * Hyvä instant-search script: plain-JS ports of the Luma AMD modules (`web/js/instant-search/*`, parity-tested)
+ * and the Alpine CSP component `dmlabTypesenseInstantSearch`. No PHP inside the script keeps its CSP hash stable.
+ */
+declare(strict_types=1);
+
+/** @var \Hyva\Theme\ViewModel\HyvaCsp|null $hyvaCsp */
+?>
+<script>
+(function () {
+    'use strict';
+
+    /** Path token in `imageUrlTemplate` (see InstantSearchConfig::IMAGE_TOKEN). */
+    var IMAGE_TOKEN = '/__DMLAB_IMAGE__';
+
+    /** How long the widget stays silent after the proxy reports Typesense unavailable. */
+    var PAUSE_MS = 30000;
+
+    /** HOME, END, UP, DOWN: the keys that move the selection. */
+    var NAVIGATION_KEYS = [35, 36, 38, 40];
+
+    /** Half-up to cents like PriceCurrency::round(); the 15-digit pass drops float noise (2.5 × 1.19). */
+    function round2(value) {
+        return Math.round(Number((value * 100).toPrecision(15))) / 100;
+    }
+
+    function isBlank(value) {
+        return value === undefined || value === null || String(value) === '';
+    }
+
+    function query(params) {
+        return Object.keys(params).map(function (name) {
+            return encodeURIComponent(name) + '=' + encodeURIComponent(params[name]);
+        }).join('&');
+    }
+
+    function directUsable(cfg) {
+        return cfg.mode === 'direct' && !!(cfg.host && cfg.apiKey && cfg.collection);
+    }
+
+    var hitMapper = {
+        price: function (doc, cfg) {
+            var amount = doc[cfg.priceField || 'price'],
+                classId = Array.isArray(doc.tax_class_id) ? doc.tax_class_id[0] : doc.tax_class_id,
+                factors = cfg.taxFactors || {},
+                factor = factors[classId] !== undefined ? Number(factors[classId]) : 1,
+                rate = cfg.currencyRate ? Number(cfg.currencyRate) : 1;
+
+            if (isBlank(amount) || isNaN(Number(amount))) {
+                return null;
+            }
+
+            return round2(Number(amount) * factor) * rate;
+        },
+
+        title: function (doc) {
+            var fields = ['name', 'title', 'sku'],
+                i;
+
+            for (i = 0; i < fields.length; i++) {
+                if (!isBlank(doc[fields[i]])) {
+                    return String(doc[fields[i]]);
+                }
+            }
+
+            return '';
+        },
+
+        productUrl: function (doc, cfg) {
+            var base = String(cfg.baseUrl || '').replace(/\/+$/, '');
+
+            if (isBlank(doc.url_key)) {
+                return null;
+            }
+
+            return base + '/' + String(doc.url_key).replace(/^\/+/, '') + (cfg.productUrlSuffix || '');
+        },
+
+        imageUrl: function (doc, cfg) {
+            var image = doc.thumbnail,
+                template = cfg.imageUrlTemplate ? String(cfg.imageUrlTemplate) : '',
+                base = cfg.mediaUrl;
+
+            if (isBlank(image) || image === 'no_selection') {
+                return null;
+            }
+
+            image = '/' + String(image).replace(/^\/+/, '');
+
+            if (template.indexOf(IMAGE_TOKEN) !== -1) {
+                return template.replace(IMAGE_TOKEN, function () {
+                    return image;
+                });
+            }
+
+            return base ? base.replace(/\/+$/, '') + image : image;
+        },
+
+        map: function (doc, cfg, formatPrice) {
+            var fields = cfg.displayFields || {},
+                title = this.title(doc),
+                price = this.price(doc, cfg),
+                image = this.imageUrl(doc, cfg),
+                url = this.productUrl(doc, cfg),
+                item = {};
+
+            if (fields.title && title !== '') {
+                item.title = title;
+            }
+
+            if (fields.sku && !isBlank(doc.sku)) {
+                item.sku = String(doc.sku);
+            }
+
+            if (fields.price && price !== null) {
+                item.price = formatPrice(price);
+            }
+
+            if (fields.image && image !== null) {
+                item.image = image;
+            }
+
+            if (url !== null) {
+                item.url = url;
+            }
+
+            return item;
+        }
+    };
+
+    var request = {
+        PAUSE_MS: PAUSE_MS,
+
+        build: function (term, cfg, mode) {
+            var params;
+
+            if (mode === 'direct') {
+                params = {
+                    q: term,
+                    query_by: cfg.queryBy,
+                    per_page: cfg.resultLimit || 10
+                };
+
+                if (cfg.queryByWeights) {
+                    params.query_by_weights = cfg.queryByWeights;
+                }
+                params['x-typesense-api-key'] = cfg.apiKey;
+
+                return {
+                    url: 'https://' + cfg.host + '/collections/' + encodeURIComponent(cfg.collection) +
+                        '/documents/search?' + query(params)
+                };
+            }
+
+            return {
+                url: cfg.endpoint + (cfg.endpoint.indexOf('?') === -1 ? '?' : '&') + query({ q: term })
+            };
+        },
+
+        initialState: function (cfg) {
+            return { mode: directUsable(cfg) ? 'direct' : 'proxy', pausedUntil: 0 };
+        },
+
+        nextMode: function (state, outcome) {
+            if (state.mode === 'direct' && outcome.failed) {
+                return { mode: 'proxy', pausedUntil: state.pausedUntil };
+            }
+
+            if (state.mode === 'proxy' && outcome.unavailable) {
+                return { mode: 'proxy', pausedUntil: outcome.now + PAUSE_MS };
+            }
+
+            return state;
+        },
+
+        isPaused: function (state, now) {
+            return now < state.pausedUntil;
+        }
+    };
+
+    var selection = {
+        shouldNavigate: function (selectedRow, source) {
+            if (!selectedRow || !selectedRow.url) {
+                return false;
+            }
+
+            return source === 'keyboard' || (source === 'pointer' && !!selectedRow.hovered);
+        },
+
+        isNavigationKey: function (keyCode) {
+            return NAVIGATION_KEYS.indexOf(keyCode) !== -1;
+        },
+
+        optionName: function (item, term) {
+            return String(item.title || item.sku || term || '');
+        }
+    };
+
+    function absOr(value, fallback) {
+        var number = Math.abs(value);
+
+        return value === null || isNaN(number) ? fallback : number;
+    }
+
+    function roundTo(amount, precision) {
+        return Number(Math.round(amount + 'e+' + precision) + ('e-' + precision));
+    }
+
+    /**
+     * Port of Magento_Catalog/js/price-utils.formatPrice (store price format JSON); raw value without a format.
+     * `groupLength` 0 disables grouping.
+     */
+    function formatPrice(amount, format) {
+        var precision, integerRequired, decimalSymbol, groupSymbol, groupLength, pattern, sign, i, j, fraction, r;
+
+        if (!format) {
+            return String(amount);
+        }
+
+        precision = absOr(format.requiredPrecision, absOr(format.precision, 2));
+        integerRequired = absOr(format.integerRequired, 1);
+        decimalSymbol = format.decimalSymbol === undefined ? ',' : format.decimalSymbol;
+        groupSymbol = format.groupSymbol === undefined ? '.' : format.groupSymbol;
+        groupLength = format.groupLength === undefined || format.groupLength === null ? 3 : Number(format.groupLength);
+        pattern = format.pattern || '%s';
+
+        sign = amount < 0 ? '-' : '';
+        pattern = pattern.indexOf('{sign}') < 0 ? sign + pattern : pattern.replace('{sign}', sign);
+
+        amount = roundTo(Math.abs(+amount || 0), precision);
+        i = String(parseInt(amount, 10));
+        if (i.length < integerRequired) {
+            i = new Array(integerRequired - i.length + 1).join('0') + i;
+        }
+
+        if (groupLength > 0) {
+            j = i.length > groupLength ? i.length % groupLength : 0;
+            r = (j ? i.substr(0, j) + groupSymbol : '') +
+                i.substr(j).replace(new RegExp('(\\d{' + groupLength + '})(?=\\d)', 'g'), '$1' + groupSymbol);
+        } else {
+            r = i;
+        }
+
+        if (precision) {
+            fraction = roundTo(Math.abs(amount - i), precision);
+            r += decimalSymbol + fraction.toFixed(precision).replace(/-/, '0').slice(2);
+        }
+
+        return pattern.replace('%s', r).replace(/^\s\s*/, '').replace(/\s\s*$/, '');
+    }
+
+    var CONFIG_ELEMENT_ID = 'dmlab-typesense-instant-search-config',
+        REQUEST_TIMEOUT_MS = 2000;
+
+    /** Parsed view-model config, or null when the widget must not run (absent, empty, unparseable). */
+    function readConfig() {
+        var el = window.document.getElementById(CONFIG_ELEMENT_ID),
+            raw = el ? String(el.textContent || '').trim() : '';
+
+        if (raw === '') {
+            return null;
+        }
+
+        try {
+            return JSON.parse(raw);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * Alpine CSP component. Bindings cannot call methods with arguments, so every row's rendering state
+     * is precomputed into `items`; transport state stays in the closure (not reactive).
+     */
+    function component() {
+        var config = null,
+            transport = null,
+            inFlight = null,
+            debounceTimer = null,
+            debounceMs = 0,
+            suggestMinLength = 0,
+            results = [],
+            term = '',
+            hoverIndex = -1;
+
+        return {
+            open: false,
+            items: [],
+            activeIndex: -1,
+            selectionSource: null,
+            activeDescendant: null,
+            status: '',
+            minSearchLength: 0,
+            labels: { suggestions: '', count: '', none: '', minLength: '' },
+
+            init: function () {
+                var data = this.$el.dataset || {};
+
+                this.labels = {
+                    suggestions: data.labelSuggestions || '',
+                    count: data.labelCount || '',
+                    none: data.labelNone || '',
+                    minLength: data.labelMinLength || ''
+                };
+                // `minSearchLength` (catalog) gates submit; the widget's `minQueryLength` gates suggestions only.
+                this.minSearchLength = parseInt(data.minSearchLength, 10) || 0;
+                suggestMinLength = this.minSearchLength;
+
+                config = readConfig();
+                if (!config || !config.endpoint) {
+                    config = null;
+
+                    return;
+                }
+
+                if (typeof config.minQueryLength === 'number') {
+                    suggestMinLength = config.minQueryLength;
+                }
+
+                if (typeof config.debounceMs === 'number') {
+                    debounceMs = config.debounceMs;
+                }
+            },
+
+            onInput: function () {
+                var self = this;
+
+                this.$refs.searchInput.setCustomValidity('');
+
+                if (!config) {
+                    return;
+                }
+
+                // A selection made for the previous term must not survive into a submit of the new one.
+                hoverIndex = -1;
+                this.selectionSource = null;
+                this.select(-1);
+
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(function () {
+                    var value = self.$refs.searchInput.value;
+
+                    if (value.length < suggestMinLength) {
+                        self.hide();
+
+                        return;
+                    }
+
+                    self.search(value);
+                }, debounceMs);
+            },
+
+            /** A direct failure switches the page to the proxy and retries the term; proxy `unavailable` pauses. */
+            search: function (value) {
+                var self = this,
+                    mode;
+
+                transport = transport || request.initialState(config);
+                mode = transport.mode;
+                this.abortInFlight();
+
+                if (request.isPaused(transport, Date.now())) {
+                    this.hide();
+
+                    return Promise.resolve();
+                }
+
+                return this.fetchTerm(value, mode).then(function (data) {
+                    if (data === null) {
+                        return;
+                    }
+
+                    if (mode === 'proxy' && data.unavailable) {
+                        transport = request.nextMode(transport, { unavailable: true, now: Date.now() });
+                        self.hide();
+
+                        return;
+                    }
+
+                    self.render(self.toItems(data, mode), value);
+                }, function () {
+                    if (mode === 'direct') {
+                        transport = request.nextMode(transport, { failed: true, now: Date.now() });
+
+                        return self.search(value);
+                    }
+
+                    self.hide();
+                });
+            },
+
+            /** Resolves with the body, or null when superseded; rejects on network error, non-2xx or timeout. */
+            fetchTerm: function (value, mode) {
+                var self = this,
+                    controller = new AbortController(),
+                    timer = setTimeout(function () {
+                        controller.abort();
+                    }, REQUEST_TIMEOUT_MS),
+                    superseded = function () {
+                        return inFlight !== controller || self.$refs.searchInput.value !== value;
+                    };
+
+                inFlight = controller;
+
+                return window.fetch(request.build(value, config, mode).url, { signal: controller.signal })
+                    .then(function (response) {
+                        if (!response.ok) {
+                            throw new Error('Instant search responded ' + response.status);
+                        }
+
+                        return response.json();
+                    })
+                    .then(function (data) {
+                        return superseded() ? null : data;
+                    }, function (error) {
+                        if (superseded()) {
+                            return null;
+                        }
+                        throw error;
+                    })
+                    .finally(function () {
+                        clearTimeout(timer);
+                        if (inFlight === controller) {
+                            inFlight = null;
+                        }
+                    });
+            },
+
+            abortInFlight: function () {
+                var controller = inFlight;
+
+                inFlight = null;
+                if (controller) {
+                    controller.abort();
+                }
+            },
+
+            toItems: function (data, mode) {
+                if (mode === 'direct') {
+                    return ((data && data.hits) || []).map(function (hit) {
+                        return hitMapper.map(hit.document || {}, config, function (amount) {
+                            return formatPrice(amount, config.priceFormat);
+                        });
+                    });
+                }
+
+                return (data && data.items) || [];
+            },
+
+            render: function (list, value) {
+                if (!list.length) {
+                    this.hide();
+                    this.status = this.labels.none;
+
+                    return;
+                }
+
+                results = list;
+                term = value;
+                hoverIndex = -1;
+                this.selectionSource = null;
+                this.select(-1);
+                this.open = true;
+                this.status = this.labels.count.replace('%1', String(list.length));
+            },
+
+            /** Also cancels a pending keystroke and request, so a late response cannot reopen the dropdown. */
+            hide: function () {
+                clearTimeout(debounceTimer);
+                this.abortInFlight();
+                results = [];
+                hoverIndex = -1;
+                this.selectionSource = null;
+                this.select(-1);
+                this.open = false;
+                this.status = '';
+            },
+
+            /** Rebuild `items` with row `index` selected (-1: none). */
+            select: function (index) {
+                this.activeIndex = index;
+                this.activeDescendant = index === -1 ? null : 'qs-option-' + index;
+                this.items = results.map(function (item, i) {
+                    var active = i === index;
+
+                    return {
+                        id: 'qs-option-' + i,
+                        index: i,
+                        url: item.url || '',
+                        name: selection.optionName(item, term),
+                        nameClass: item.title ? '' : 'sr-only',
+                        image: item.image || '',
+                        sku: item.sku ? String(item.sku) : '',
+                        price: item.price || item.price === 0 ? String(item.price) : '',
+                        ariaSelected: active ? 'true' : 'false',
+                        rowClass: active ? 'bg-gray-100' : ''
+                    };
+                });
+            },
+
+            onKeydown: function (event) {
+                var count = this.items.length,
+                    current = this.activeIndex,
+                    next;
+
+                if (event.key === 'Escape') {
+                    if (this.open) {
+                        event.stopPropagation();
+                    }
+                    this.hide();
+
+                    return;
+                }
+
+                if (!this.open || !count) {
+                    return;
+                }
+
+                switch (event.key) {
+                    case 'ArrowDown':
+                        next = current === -1 || current === count - 1 ? 0 : current + 1;
+                        break;
+                    case 'ArrowUp':
+                        next = current <= 0 ? count - 1 : current - 1;
+                        break;
+                    case 'Home':
+                        next = 0;
+                        break;
+                    case 'End':
+                        next = count - 1;
+                        break;
+                    default:
+                        return;
+                }
+
+                event.preventDefault();
+                this.selectionSource = 'keyboard';
+                this.select(next);
+                this.$refs.searchInput.value = this.items[next].name;
+            },
+
+            onSubmit: function () {
+                var input = this.$refs.searchInput,
+                    row = this.activeIndex === -1 ? null : this.items[this.activeIndex];
+
+                if (config && row && selection.shouldNavigate({
+                    url: row.url,
+                    hovered: hoverIndex === this.activeIndex
+                }, this.selectionSource)) {
+                    window.location.assign(row.url);
+
+                    return;
+                }
+
+                if (input.value.length < this.minSearchLength) {
+                    input.setCustomValidity(this.labels.minLength);
+                    input.reportValidity();
+
+                    return;
+                }
+
+                input.setCustomValidity('');
+                this.$refs.form.submit();
+            },
+
+            onRowEnter: function (event) {
+                var index = parseInt(event.currentTarget.dataset.index, 10);
+
+                hoverIndex = index;
+                this.selectionSource = 'pointer';
+                this.select(index);
+            },
+
+            onRowLeave: function () {
+                hoverIndex = -1;
+                this.selectionSource = null;
+                this.select(-1);
+            },
+
+            onRowClick: function (event) {
+                var index = parseInt(event.currentTarget.dataset.index, 10),
+                    row = this.items[index];
+
+                if (row && row.url) {
+                    window.location.assign(row.url);
+
+                    return;
+                }
+
+                this.onSubmit();
+            },
+
+            focusAfterOpen: function () {
+                this.$refs.searchInput.focus();
+                this.$refs.searchInput.select();
+            }
+        };
+    }
+
+    window.dmlabTypesenseInstantSearch = {
+        hitMapper: hitMapper,
+        request: request,
+        selection: selection,
+        formatPrice: formatPrice,
+        component: component
+    };
+
+    window.addEventListener('alpine:init', function () {
+        Alpine.data('dmlabTypesenseInstantSearch', component);
+    }, { once: true });
+})();
+</script>
+<?php if (isset($hyvaCsp)) { $hyvaCsp->registerInlineScript(); } ?>

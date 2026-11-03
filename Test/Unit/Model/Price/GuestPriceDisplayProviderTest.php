@@ -27,6 +27,7 @@ class GuestPriceDisplayProviderTest extends TestCase
     /** @var ProductTaxClassSource&MockObject */
     private $taxClassSource;
 
+    /** @var GuestPriceDisplayProvider */
     private GuestPriceDisplayProvider $provider;
 
     protected function setUp(): void

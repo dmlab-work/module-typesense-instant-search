@@ -20,6 +20,7 @@ class SearchKeyProviderTest extends TestCase
     /** @var StoreKeyRepository&MockObject */
     private $repository;
 
+    /** @var SearchKeyProvider */
     private SearchKeyProvider $provider;
 
     protected function setUp(): void

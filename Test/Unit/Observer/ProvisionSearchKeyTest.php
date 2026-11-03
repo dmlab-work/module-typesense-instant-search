@@ -27,6 +27,7 @@ class ProvisionSearchKeyTest extends TestCase
     /** @var int[] stores with instant search enabled */
     private array $enabled = [2];
 
+    /** @var ProvisionSearchKey */
     private ProvisionSearchKey $observer;
 
     protected function setUp(): void

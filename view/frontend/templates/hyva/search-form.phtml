@@ -1,0 +1,120 @@
+<?php
+/**
+ * Copyright © DMLab. All rights reserved.
+ * Licensed under the Open Software License version 3.0 (OSL-3.0). See LICENSE.
+ *
+ * Hyvä header search with the instant-search dropdown (Alpine CSP component `dmlabTypesenseInstantSearch`).
+ * Renders the theme's own search form instead when the view model fails closed.
+ */
+declare(strict_types=1);
+
+/** @var \Magento\Framework\View\Element\Template $block */
+/** @var \Magento\Framework\Escaper $escaper */
+/** @var \Hyva\Theme\ViewModel\HyvaCsp $hyvaCsp */
+
+/** @var \DmLab\TypesenseInstantSearch\ViewModel\InstantSearchConfig $viewModel */
+$viewModel = $block->getData('view_model');
+if (!$viewModel->isActive()) {
+    echo /* @noEscape */ $block->getChildHtml('native');
+    return;
+}
+
+/** @var \Magento\Search\ViewModel\ConfigProvider $searchConfig */
+$searchConfig = $block->getData('search_config');
+$searchHelper = $searchConfig->getSearchHelperData();
+$minLength = (int)$searchHelper->getMinQueryLength();
+?>
+<div
+    class="container py-2 mx-auto text-black"
+    x-data="dmlabTypesenseInstantSearch"
+    data-min-search-length="<?= $escaper->escapeHtmlAttr((string)$minLength) ?>"
+    data-label-suggestions="<?= $escaper->escapeHtmlAttr(__('Search suggestions')) ?>"
+    data-label-count="<?= $escaper->escapeHtmlAttr(__('%1 suggestions')) ?>"
+    data-label-none="<?= $escaper->escapeHtmlAttr(__('No suggestions')) ?>"
+    data-label-min-length="<?= $escaper->escapeHtmlAttr(__('Minimum Search query length is %1', $minLength)) ?>"
+>
+    <search title="<?= $escaper->escapeHtmlAttr(__('Store')) ?>" role="search">
+        <form
+            id="search_mini_form"
+            class="form minisearch input-group"
+            action="<?= $escaper->escapeUrl($searchHelper->getResultUrl()) ?>"
+            method="get"
+            x-ref="form"
+            @submit.prevent="onSubmit"
+        >
+            <div class="input-group relative grow">
+                <input
+                    id="search"
+                    x-ref="searchInput"
+                    type="search"
+                    autocomplete="off"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-controls="dmlab-qs-listbox"
+                    :aria-expanded="open"
+                    :aria-activedescendant="activeDescendant"
+                    name="<?= $escaper->escapeHtmlAttr($searchHelper->getQueryParamName()) ?>"
+                    value="<?= /* @noEscape */ $searchHelper->getEscapedQueryText() ?>"
+                    placeholder="<?= $escaper->escapeHtmlAttr(__('Search entire store here...')) ?>"
+                    maxlength="<?= $escaper->escapeHtmlAttr((string)$searchHelper->getMaxQueryLength()) ?>"
+                    class="form-input grow"
+                    @input="onInput"
+                    @keydown="onKeydown"
+                    @search-open.window.debounce.10="focusAfterOpen"
+                >
+                <label class="sr-only" for="search">
+                    <?= $escaper->escapeHtml(__('Search')) ?>
+                </label>
+                <ul
+                    id="dmlab-qs-listbox"
+                    role="listbox"
+                    class="absolute top-full left-0 right-0 z-30 mt-1 bg-white border border-gray-300 shadow-lg
+                        overflow-y-auto"
+                    :aria-label="labels.suggestions"
+                    x-show="open"
+                    x-cloak
+                >
+                    <template x-for="item in items" :key="item.id">
+                        <li
+                            role="option"
+                            class="flex items-center gap-2 px-3 py-2 cursor-pointer text-left text-gray-800"
+                            :id="item.id"
+                            :aria-selected="item.ariaSelected"
+                            :class="item.rowClass"
+                            :data-index="item.index"
+                            @mouseenter="onRowEnter"
+                            @mouseleave="onRowLeave"
+                            @click="onRowClick"
+                        >
+                            <template x-if="item.image">
+                                <img class="w-10 h-10 object-contain shrink-0" :src="item.image" alt="">
+                            </template>
+                            <span class="grow truncate" :class="item.nameClass" x-text="item.name"></span>
+                            <template x-if="item.sku">
+                                <span class="text-sm text-gray-500 shrink-0" x-text="item.sku"></span>
+                            </template>
+                            <template x-if="item.price">
+                                <span class="ml-auto font-semibold shrink-0" x-text="item.price"></span>
+                            </template>
+                        </li>
+                    </template>
+                </ul>
+            </div>
+            <button
+                type="submit"
+                class="btn btn-primary p-2.5 rounded-s-none shrink-0"
+                title="<?= $escaper->escapeHtmlAttr(__('Search')) ?>"
+                aria-label="<?= $escaper->escapeHtmlAttr(__('Search')) ?>"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/>
+                    <path d="m21 21-4.3-4.3"/>
+                </svg>
+            </button>
+        </form>
+    </search>
+    <span class="sr-only" role="status" aria-live="polite" x-text="status"></span>
+</div>
+<?= $block->getChildHtml('script') ?>

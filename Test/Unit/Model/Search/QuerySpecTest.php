@@ -43,6 +43,7 @@ class QuerySpecTest extends TestCase
     /** @var HttpContext&MockObject */
     private $httpContext;
 
+    /** @var QuerySpec */
     private QuerySpec $querySpec;
 
     protected function setUp(): void

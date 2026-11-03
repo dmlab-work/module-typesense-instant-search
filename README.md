@@ -3,7 +3,7 @@
 [![CI](https://github.com/dmlab-work/module-typesense-instant-search/actions/workflows/ci.yml/badge.svg)](https://github.com/dmlab-work/module-typesense-instant-search/actions/workflows/ci.yml) [![codecov](https://codecov.io/gh/dmlab-work/module-typesense-instant-search/graph/badge.svg)](https://codecov.io/gh/dmlab-work/module-typesense-instant-search) [![Packagist Version](https://img.shields.io/packagist/v/dmlab/module-typesense-instant-search)](https://packagist.org/packages/dmlab/module-typesense-instant-search) [![Downloads](https://img.shields.io/packagist/dt/dmlab/module-typesense-instant-search)](https://packagist.org/packages/dmlab/module-typesense-instant-search) [![PHP](https://img.shields.io/packagist/dependency-v/dmlab/module-typesense-instant-search/php)](https://packagist.org/packages/dmlab/module-typesense-instant-search) [![License](https://img.shields.io/packagist/l/dmlab/module-typesense-instant-search)](LICENSE) ![Magento](https://img.shields.io/badge/Magento-2.4-orange)
 
 Shoppers see matching products with photo, name and price while they type, typos included.
-Replaces Magento's stock search suggestions on Luma, with no theme or template changes.
+Replaces Magento's stock search suggestions on Luma and Hyvä, with no theme or template changes.
 Typesense stays private behind your store by default. Free, no caps.
 
 ![Instant search dropdown on Luma](.github/images/dropdown.jpeg)
@@ -49,16 +49,22 @@ yours in `app/etc/di.xml` or a module `di.xml`:
 
 ## Requirements
 
-Magento 2.4.7+ · PHP 8.2–8.5 · Typesense ≥ 30 · `dmlab/module-typesense-core` and `-indexer` 0.2.x
+Magento 2.4.7+ · PHP 8.2–8.5 · Typesense ≥ 30 · `dmlab/module-typesense-core` 0.2.x and `-indexer` 0.2.x/0.3.x
 (pulled automatically; the indexer builds the product index and the `_public` guest collection) ·
 `dmlab/module-typesense-search` (registers the `typesense` engine that routes catalog indexing to Typesense) ·
 direct mode only: a public HTTPS Typesense host started with `--enable-cors`.
 
 ## Hyvä
 
-Luma and other RequireJS themes only. The widget is a RequireJS map override of the stock
-`quickSearch`, so on Hyvä the theme's own search stays and this module does nothing.
-Hyvä support is not available yet.
+Works out of the box on Hyvä themes: detected automatically, Luma stores in the same install are unaffected.
+Requires Hyvä Theme with `$hyvaCsp` (1.3.11+); tested on 1.5.3 with `hyva/default` and `hyva/default-csp`.
+
+- CSP-safe: Alpine CSP build, one hashed/nonced inline script.
+- Proxy and direct modes as on Luma.
+- Custom themes: run `bin/magento hyva:config:generate` and rebuild the theme CSS.
+- Restyle by overriding `DmLab_TypesenseInstantSearch::hyva/search-form.phtml`.
+- While enabled, the module replaces the `header-search` block template, so theme overrides of
+  `Magento_Theme::html/header/search-form.phtml` apply only while it is off.
 
 Pairs with [dmlab/module-typesense-search](https://github.com/dmlab-work/module-typesense-search) (Typesense for search results and layered navigation).
 
@@ -104,10 +110,14 @@ Read-only storefront layer of the Typesense suite: writes no documents, patches 
 
 ### Stock autocomplete replacement
 
-A RequireJS map override swaps the `quickSearch` widget in place, inheriting the stock `data-mage-init`
+On Luma, a RequireJS map override swaps the `quickSearch` widget in place, inheriting the stock `data-mage-init`
 options and rendering into the stock `#search_autocomplete` container. Config reaches JS as an added
 `<script type="application/json">`; no template or layout override, so custom themes using the stock
 search form need no changes. Any JS, network or config error falls through to the native search form.
+
+On Hyvä, the `hyva_default` handle swaps the `header-search` block template for one rendering an inline Alpine
+component in place of the stock form and its suggest dropdown. The stock template stays a child block and renders
+instead whenever the config is unavailable (disabled, no proxy key, no searchable fields).
 
 ### CSP
 

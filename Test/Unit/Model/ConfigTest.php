@@ -17,6 +17,7 @@ class ConfigTest extends TestCase
     /** @var ScopeConfigInterface&\PHPUnit\Framework\MockObject\MockObject */
     private $scopeConfig;
 
+    /** @var Config */
     private Config $config;
 
     protected function setUp(): void

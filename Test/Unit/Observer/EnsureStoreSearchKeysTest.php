@@ -36,6 +36,7 @@ class EnsureStoreSearchKeysTest extends TestCase
     /** @var ReinitableConfigInterface&MockObject */
     private $reinitableConfig;
 
+    /** @var EnsureStoreSearchKeys */
     private EnsureStoreSearchKeys $observer;
 
     protected function setUp(): void

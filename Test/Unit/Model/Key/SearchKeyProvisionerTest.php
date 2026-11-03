@@ -49,8 +49,10 @@ class SearchKeyProvisionerTest extends TestCase
     /** @var string[] ordered side effects */
     private array $log = [];
 
+    /** @var int */
     private int $nextId = 100;
 
+    /** @var SearchKeyProvisioner */
     private SearchKeyProvisioner $provisioner;
 
     protected function setUp(): void

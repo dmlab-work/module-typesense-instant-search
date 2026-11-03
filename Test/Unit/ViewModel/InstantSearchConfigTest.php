@@ -77,15 +77,19 @@ class InstantSearchConfigTest extends TestCase
     /** @var ImageUrlBuilder&MockObject */
     private $imageUrlBuilder;
 
-    private int|string|null $customerGroup = null;
+    /** @var int|string|null */
+    private $customerGroup = null;
 
+    /** @var int */
     private int $now = 1_000_000;
 
-    private int|string|null $fpcTtl = 3600;
+    /** @var int|string|null */
+    private $fpcTtl = 3600;
 
+    /** @var InstantSearchConfig */
     private InstantSearchConfig $viewModel;
 
-    /** The current store's proxy parent key. */
+    /** @var string|null The current store's proxy parent key. */
     private ?string $proxyParentKey = 'proxy-parent';
 
     protected function setUp(): void
@@ -332,6 +336,42 @@ class InstantSearchConfigTest extends TestCase
         self::assertEquals($this->viewModel->getConfig(), json_decode($this->viewModel->getJsonConfig(), true));
     }
 
+    /**
+     * @return array<string,array{0:bool,1:?string,2:array<string,int>,3:bool}>
+     */
+    public static function activeProvider(): array
+    {
+        return [
+            'all preconditions met' => [true, 'proxy-parent', ['name' => 5], true],
+            'disabled' => [false, 'proxy-parent', ['name' => 5], false],
+            'no proxy key' => [true, null, ['name' => 5], false],
+            'no searchable fields' => [true, 'proxy-parent', [], false],
+        ];
+    }
+
+    /**
+     * @param array<string,int> $fields
+     */
+    #[DataProvider('activeProvider')]
+    public function testIsActiveMirrorsTheFailClosedPreconditions(
+        bool $enabled,
+        ?string $proxyKey,
+        array $fields,
+        bool $expected
+    ): void {
+        $this->config->method('isEnabled')->with(1)->willReturn($enabled);
+        $this->config->method('isDirectMode')->willReturn(true);
+        $this->config->method('getPublicHost')->willReturn('search.typesense.example');
+        $this->searchableFields->method('get')->with(1)->willReturn($fields);
+        $this->proxyParentKey = $proxyKey;
+        $this->searchKeyProvider->expects(self::never())->method('derive');
+
+        self::assertSame($expected, $this->viewModel->isActive());
+        if (!$expected) {
+            self::assertNull($this->viewModel->getConfig());
+        }
+    }
+
     public function testDisabledEmitsNothing(): void
     {
         $this->config->expects(self::atLeastOnce())->method('isEnabled')->with(1)->willReturn(false);
@@ -365,7 +405,10 @@ class InstantSearchConfigTest extends TestCase
         self::assertNotNull($config);
         self::assertSame('proxy', $config['mode']);
         self::assertSame(self::ENDPOINT, $config['endpoint']);
-        foreach (['host', 'apiKey', 'collection', 'queryBy', 'priceField', 'currencyRate', 'taxFactors', 'imageUrlTemplate'] as $key) {
+        $directKeys = [
+            'host', 'apiKey', 'collection', 'queryBy', 'priceField', 'currencyRate', 'taxFactors', 'imageUrlTemplate',
+        ];
+        foreach ($directKeys as $key) {
             self::assertArrayNotHasKey($key, $config);
         }
     }

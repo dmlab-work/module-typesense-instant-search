@@ -32,6 +32,7 @@ class StoreKeyRepositoryTest extends TestCase
     /** @var TypeListInterface&MockObject */
     private $cacheTypeList;
 
+    /** @var StoreKeyRepository */
     private StoreKeyRepository $repository;
 
     protected function setUp(): void

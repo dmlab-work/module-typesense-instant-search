@@ -15,6 +15,7 @@ use Magento\Framework\Phrase\RendererInterface;
  */
 class MarkingPhraseRenderer implements RendererInterface
 {
+    /** @var RendererInterface|null */
     private static ?RendererInterface $previous = null;
 
     /**

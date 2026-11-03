@@ -32,6 +32,7 @@ class RegenerateKeyTest extends TestCase
     /** @var LoggerInterface&MockObject */
     private $logger;
 
+    /** @var RegenerateKey */
     private RegenerateKey $controller;
 
     protected function setUp(): void

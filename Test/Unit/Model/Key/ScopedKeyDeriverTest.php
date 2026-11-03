@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 
 class ScopedKeyDeriverTest extends TestCase
 {
+    /** @var ScopedKeyDeriver */
     private ScopedKeyDeriver $deriver;
 
     protected function setUp(): void

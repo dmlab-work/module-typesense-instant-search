@@ -35,6 +35,7 @@ class LegacyKeyMigratorTest extends TestCase
     /** @var SearchKeyManager&MockObject */
     private $keyManager;
 
+    /** @var LegacyKeyMigrator */
     private LegacyKeyMigrator $migrator;
 
     protected function setUp(): void

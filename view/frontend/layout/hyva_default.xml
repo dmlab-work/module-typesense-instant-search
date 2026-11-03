@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © DMLab. All rights reserved.
+ * Licensed under the Open Software License version 3.0 (OSL-3.0). See LICENSE.
+ *
+ * Applied only on Hyvä store views. The stock search form stays a child, rendered when the view model fails closed.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <remove src="DmLab_TypesenseInstantSearch::css/instant-search.css"/>
+    </head>
+    <body>
+        <referenceBlock name="header-search" template="DmLab_TypesenseInstantSearch::hyva/search-form.phtml">
+            <arguments>
+                <argument name="view_model" xsi:type="object">
+                    DmLab\TypesenseInstantSearch\ViewModel\InstantSearchConfig
+                </argument>
+                <argument name="search_config" xsi:type="object">Magento\Search\ViewModel\ConfigProvider</argument>
+            </arguments>
+            <block class="Magento\Framework\View\Element\Template"
+                   name="dmlab.typesense.instant_search.hyva.native"
+                   as="native"
+                   template="Magento_Theme::html/header/search-form.phtml"/>
+            <block class="Magento\Framework\View\Element\Template"
+                   name="dmlab.typesense.instant_search.hyva.js"
+                   as="script"
+                   template="DmLab_TypesenseInstantSearch::hyva/js/instant-search.phtml"/>
+        </referenceBlock>
+    </body>
+</page>

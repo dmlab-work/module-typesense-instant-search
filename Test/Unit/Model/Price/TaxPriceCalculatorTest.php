@@ -22,6 +22,7 @@ class TaxPriceCalculatorTest extends TestCase
     /** @var DataObjectFactory&MockObject */
     private $dataObjectFactory;
 
+    /** @var TaxPriceCalculator */
     private TaxPriceCalculator $calculator;
 
     protected function setUp(): void

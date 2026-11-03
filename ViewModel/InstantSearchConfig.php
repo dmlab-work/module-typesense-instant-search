@@ -40,8 +40,9 @@ use Magento\Store\Model\StoreManagerInterface;
  * added only for NOT LOGGED IN visitors, so group prices never reach a public page; everyone else
  * gets `mode: "proxy"`. The FPC varies on the customer group, so each variant is cached separately.
  *
- * Fails closed: {@see self::getConfig()} returns null (and {@see self::getJsonConfig()} '') when
- * the widget is disabled, the store has no proxy key or the indexer reports no searchable fields.
+ * Fails closed: {@see self::isActive()} is false, {@see self::getConfig()} null and
+ * {@see self::getJsonConfig()} '' when the widget is disabled, the store has no proxy key or the
+ * indexer reports no searchable fields.
  */
 class InstantSearchConfig implements ArgumentInterface
 {
@@ -102,6 +103,33 @@ class InstantSearchConfig implements ArgumentInterface
     }
 
     /**
+     * Whether the widget runs for the current store; derives no key.
+     */
+    public function isActive(): bool
+    {
+        return $this->activeFields((int)$this->storeManager->getStore()->getId()) !== null;
+    }
+
+    /**
+     * The indexer's `query_by` fields, or null when a fail-closed precondition is not met.
+     *
+     * @param int $storeId
+     * @return array<string,int>|null
+     */
+    private function activeFields(int $storeId): ?array
+    {
+        if (!$this->config->isEnabled($storeId)
+            || $this->searchKeyProvider->getParentKey($storeId, StoreKeyRepository::ROLE_PROXY) === null
+        ) {
+            return null;
+        }
+
+        $fields = $this->searchableFields->get($storeId);
+
+        return $fields === [] ? null : $fields;
+    }
+
+    /**
      * The widget config, or null when the widget must not run.
      *
      * @return array<string,mixed>|null
@@ -112,14 +140,8 @@ class InstantSearchConfig implements ArgumentInterface
         $store = $this->storeManager->getStore();
         $storeId = (int)$store->getId();
 
-        if (!$this->config->isEnabled($storeId)
-            || $this->searchKeyProvider->getParentKey($storeId, StoreKeyRepository::ROLE_PROXY) === null
-        ) {
-            return null;
-        }
-
-        $fields = $this->searchableFields->get($storeId);
-        if ($fields === []) {
+        $fields = $this->activeFields($storeId);
+        if ($fields === null) {
             return null;
         }
 

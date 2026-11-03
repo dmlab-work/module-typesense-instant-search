@@ -28,6 +28,7 @@ class RevokeSearchKeysOnDeleteTest extends TestCase
     /** @var LoggerInterface&MockObject */
     private $logger;
 
+    /** @var RevokeSearchKeysOnDelete */
     private RevokeSearchKeysOnDelete $plugin;
 
     protected function setUp(): void

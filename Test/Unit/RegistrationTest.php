@@ -103,7 +103,7 @@ class RegistrationTest extends TestCase
             self::assertStringNotContainsString('>=', $constraint, $package);
         }
         self::assertSame('^0.2.0', $require['dmlab/module-typesense-core']);
-        self::assertSame('^0.2.0', $require['dmlab/module-typesense-indexer']);
+        self::assertSame('^0.2.0||^0.3.0', $require['dmlab/module-typesense-indexer']);
 
         self::assertArrayHasKey(
             'DmLab\\TypesenseInstantSearch\\',

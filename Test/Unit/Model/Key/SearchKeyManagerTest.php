@@ -21,6 +21,7 @@ class SearchKeyManagerTest extends TestCase
     /** @var TypesenseClient&MockObject */
     private $client;
 
+    /** @var SearchKeyManager */
     private SearchKeyManager $manager;
 
     protected function setUp(): void

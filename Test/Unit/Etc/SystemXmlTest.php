@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 
 class SystemXmlTest extends TestCase
 {
+    /** @var \SimpleXMLElement */
     private \SimpleXMLElement $section;
 
     protected function setUp(): void

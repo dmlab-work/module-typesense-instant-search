@@ -42,7 +42,8 @@ class SearchKeyStatusTest extends TestCase
 
         self::assertSame(2, substr_count($html, '<tbody><tr>') + substr_count($html, '</tr><tr>'));
         self::assertMatchesRegularExpression(
-            '#<tr><td>esc\(default\)</td><td[^>]*>esc\(tr\(Provisioned\)\)</td><td[^>]*>esc\(tr\(Provisioned\)\)</td></tr>#',
+            '#<tr><td>esc\(default\)</td>'
+            . '<td[^>]*>esc\(tr\(Provisioned\)\)</td><td[^>]*>esc\(tr\(Provisioned\)\)</td></tr>#',
             $html
         );
         self::assertMatchesRegularExpression(
